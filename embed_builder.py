@@ -36,6 +36,30 @@ if TYPE_CHECKING:
     from main import OnyxRadarBot
 
 
+STATS_CATEGORY_NAME = "📊 SERVER · STATS"
+
+
+def format_stats_channel_names(
+    status: ArmaServerStatus,
+    member_count: int,
+    boost_count: int,
+    boost_tier: int,
+) -> dict[str, str]:
+    """Formatiert die 4 gesperrten Voice-Kanalnamen für die 📊 SERVER · STATS-Kategorie."""
+    status_text = "📡 | Status: 🟢 Online" if status.online else "📡 | Status: 🔴 Offline"
+    players_text = (
+        f"🎮 | Spieler: {status.players} / {status.max_players}"
+        if status.online
+        else "🎮 | Spieler: 0 / 0"
+    )
+    return {
+        "status": status_text,
+        "players": players_text,
+        "members": f"👥 | Mitglieder: {member_count}",
+        "boosts": f"💎 | Boosts: {boost_count} (Stufe {boost_tier})",
+    }
+
+
 def build_player_bar(players: int, max_players: int, slots: int = 10) -> str:
     """Erzeugt eine kompakte Auslastungsleiste für die Spielerzahl."""
     if max_players <= 0:

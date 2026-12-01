@@ -18,10 +18,12 @@ from unittest.mock import patch
 from a2s_client import ArmaServerStatus, parse_a2s_info, query_arma_server
 from config import COLOR_OFFLINE, COLOR_ONLINE, COLOR_PRIMARY, BotConfig
 from embed_builder import (
+    STATS_CATEGORY_NAME,
     build_github_embed,
     build_github_view,
     build_player_bar,
     build_status_embed,
+    format_stats_channel_names,
 )
 from state import StatusPanelState, load_state, save_state
 
@@ -225,15 +227,69 @@ class TestEmbedAndState(unittest.TestCase):
         tmp_dir = Path(__file__).resolve().parent / "_tmp_state"
         state_path = tmp_dir / "state.json"
         try:
-            save_state(state_path, StatusPanelState(channel_id=12345, message_id=67890))
+            save_state(
+                state_path,
+                StatusPanelState(
+                    channel_id=12345,
+                    message_id=67890,
+                    stats_guild_id=111,
+                    stats_category_id=222,
+                    stats_status_channel_id=333,
+                    stats_players_channel_id=444,
+                    stats_members_channel_id=555,
+                    stats_boosts_channel_id=666,
+                ),
+            )
             loaded = load_state(state_path)
             self.assertEqual(loaded.channel_id, 12345)
             self.assertEqual(loaded.message_id, 67890)
+            self.assertEqual(loaded.stats_guild_id, 111)
+            self.assertEqual(loaded.stats_category_id, 222)
+            self.assertEqual(loaded.stats_status_channel_id, 333)
+            self.assertEqual(loaded.stats_players_channel_id, 444)
+            self.assertEqual(loaded.stats_members_channel_id, 555)
+            self.assertEqual(loaded.stats_boosts_channel_id, 666)
+
+            # Abwärtskompatibilität für alte 2-Feld state.json
+            state_path.write_text('{"channel_id": 10, "message_id": 20}', encoding="utf-8")
+            legacy = load_state(state_path)
+            self.assertEqual(legacy.channel_id, 10)
+            self.assertEqual(legacy.message_id, 20)
+            self.assertIsNone(legacy.stats_guild_id)
         finally:
             if state_path.exists():
                 state_path.unlink()
             if tmp_dir.exists():
                 tmp_dir.rmdir()
+
+    def test_format_stats_channel_names(self) -> None:
+        self.assertEqual(STATS_CATEGORY_NAME, "📊 SERVER · STATS")
+
+        online_status = ArmaServerStatus(
+            online=True,
+            host="209.102.254.251",
+            game_port=2302,
+            query_port=2303,
+            players=12,
+            max_players=36,
+        )
+        names_on = format_stats_channel_names(online_status, member_count=42, boost_count=7, boost_tier=2)
+        self.assertEqual(names_on["status"], "📡 | Status: 🟢 Online")
+        self.assertEqual(names_on["players"], "🎮 | Spieler: 12 / 36")
+        self.assertEqual(names_on["members"], "👥 | Mitglieder: 42")
+        self.assertEqual(names_on["boosts"], "💎 | Boosts: 7 (Stufe 2)")
+
+        offline_status = ArmaServerStatus(
+            online=False,
+            host="209.102.254.251",
+            game_port=2302,
+            query_port=2303,
+        )
+        names_off = format_stats_channel_names(offline_status, member_count=42, boost_count=0, boost_tier=0)
+        self.assertEqual(names_off["status"], "📡 | Status: 🔴 Offline")
+        self.assertEqual(names_off["players"], "🎮 | Spieler: 0 / 0")
+        self.assertEqual(names_off["members"], "👥 | Mitglieder: 42")
+        self.assertEqual(names_off["boosts"], "💎 | Boosts: 0 (Stufe 0)")
 
     def test_github_embed_and_view(self) -> None:
         cfg = _make_test_config()

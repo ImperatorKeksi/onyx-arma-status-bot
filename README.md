@@ -5,6 +5,7 @@
 [![Entwickler](https://img.shields.io/badge/Programmiert%20von-Imperator%20Keksi-blue?style=for-the-badge)](https://guns.lol/imperatorkeksi)
 [![Website](https://img.shields.io/badge/Website-guns.lol%2Fimperatorkeksi-black?style=for-the-badge&logo=link)](https://guns.lol/imperatorkeksi)
 [![Discord](https://img.shields.io/badge/Discord-@imperatorkeksi-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/users/660922908427812885)
+[![Server](https://img.shields.io/badge/Server-51st%20Onyx%20Legion%20Est.2026-orange?style=for-the-badge)](https://github.com/ImperatorKeksi/onyx-arma-status-bot)
 [![Repository](https://img.shields.io/badge/Repository-ImperatorKeksi%2Fonyx--arma--status--bot-green?style=for-the-badge)](https://github.com/ImperatorKeksi/onyx-arma-status-bot)
 [![Lizenz](https://img.shields.io/badge/Lizenz-MIT-yellow?style=for-the-badge)](LICENSE)
 
@@ -36,13 +37,19 @@ Entwickelt von **Imperator Keksi (Nico)** in **Python (discord.py)** mit nativer
 | `/status` | Fragt sofort ab, ob der Arma-3-Server online/offline ist & wie viele Spieler drauf sind | Alle |
 | `/status-setup [kanal]` | Postet das automatisch aktualisierte Live-Status-Panel (mit `🔄 Jetzt aktualisieren`-Button) | Server verwalten |
 | `/status-remove` | Stoppt und entfernt das automatische Live-Status-Panel | Server verwalten |
+| `/stats-setup` | Erstellt ganz oben die Kategorie `📊 SERVER · STATS` (Status, Spieler, Mitglieder, Boosts) | Server verwalten |
+| `/stats-remove` | Entfernt die Kategorie `📊 SERVER · STATS` samt Zähler-Kanälen | Server verwalten |
 | `/github` | Zeigt das Open-Source-Repository, den Tech-Stack und Entwickler-Infos | Alle |
 | `/source` | Alias für `/github` | Alle |
 
 Weitere automatische Funktionen:
+* **Top-of-Server Stats (`/stats-setup`):** Gesperrte Voice-Kanäle ganz oben im Server:
+  * `📡 | Status: 🟢 Online` / `🔴 Offline`
+  * `🎮 | Spieler: X / 36`
+  * `👥 | Mitglieder: X`
+  * `💎 | Boosts: X (Stufe X)`
 * **Bot-Präsenz:** `🟢 Arma: X/36 Spieler` (Online) bzw. `🔴 Arma Server Offline` (DND).
-* **Optionaler Voice-Zähler:** Falls `STATUS_VOICE_CHANNEL_ID` in `.env` gesetzt ist, wird der Kanalname mit 6-Minuten-Rate-Limit-Schutz aktualisiert.
-* **Keine Privileged Intents nötig:** Läuft komplett mit `discord.Intents.default()`.
+* **Keine Privileged Intents nötig:** Läuft komplett mit `discord.Intents.default()`. *(Hinweis: Für `/stats-setup` braucht der Bot die Berechtigung **Kanäle verwalten** / `Manage Channels`.)*
 
 ---
 
