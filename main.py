@@ -401,117 +401,9 @@ class OnyxRadarBot(commands.Bot):
                 )
                 return
 
-            if not guild.me.guild_permissions.manage_channels:
-                await interaction.response.send_message(
-                    "❌ Mir fehlt die Berechtigung **Kanäle verwalten** (`Manage Channels`), um die Stats-Kategorie ganz oben anzulegen.",
-                    ephemeral=True,
-                )
-                return
-
             await interaction.response.defer(ephemeral=True)
-
-            overwrites = {
-                guild.default_role: discord.PermissionOverwrite(
-                    view_channel=True, connect=False
-                ),
-                guild.me: discord.PermissionOverwrite(
-                    view_channel=True, connect=True, manage_channels=True
-                ),
-            }
-
-            category: Optional[discord.CategoryChannel] = None
-            if (
-                self.panel_state.stats_guild_id == guild.id
-                and self.panel_state.stats_category_id
-            ):
-                existing_cat = guild.get_channel(self.panel_state.stats_category_id)
-                if isinstance(existing_cat, discord.CategoryChannel):
-                    category = existing_cat
-
-            if category is None:
-                category = await guild.create_category(
-                    name=STATS_CATEGORY_NAME,
-                    overwrites=overwrites,
-                    position=0,
-                    reason="51st | Onyx Radar: SERVER · STATS eingerichtet",
-                )
-            if category.position != 0:
-                try:
-                    await category.edit(
-                        position=0,
-                        overwrites=overwrites,
-                        reason="51st | Onyx Radar: Kategorie nach ganz oben setzen",
-                    )
-                except discord.HTTPException:
-                    pass
-
-            status = await self.query_status()
-            await self.apply_presence(status)
-            members, boosts, tier = await self._get_guild_counts(guild.id, force=True)
-            names = format_stats_channel_names(status, members, boosts, tier)
-
-            async def ensure_voice(
-                existing_id: Optional[int], desired_name: str
-            ) -> int:
-                ch = guild.get_channel(existing_id) if existing_id else None
-                if isinstance(ch, discord.VoiceChannel):
-                    if ch.category_id != category.id or ch.name != desired_name:
-                        try:
-                            await ch.edit(
-                                name=desired_name,
-                                category=category,
-                                overwrites=overwrites,
-                                reason="51st | Onyx Radar: SERVER · STATS aktualisieren",
-                            )
-                            self._channel_last_name[ch.id] = desired_name
-                            self._channel_rename_ts[ch.id] = time.monotonic()
-                        except discord.HTTPException:
-                            pass
-                    return ch.id
-                created = await guild.create_voice_channel(
-                    name=desired_name,
-                    category=category,
-                    overwrites=overwrites,
-                    reason="51st | Onyx Radar: SERVER · STATS Kanal",
-                )
-                self._channel_last_name[created.id] = desired_name
-                self._channel_rename_ts[created.id] = time.monotonic()
-                return created.id
-
-            use_existing = self.panel_state.stats_guild_id == guild.id
-            status_cid = await ensure_voice(
-                self.panel_state.stats_status_channel_id if use_existing else None,
-                names["status"],
-            )
-            players_cid = await ensure_voice(
-                self.panel_state.stats_players_channel_id if use_existing else None,
-                names["players"],
-            )
-            members_cid = await ensure_voice(
-                self.panel_state.stats_members_channel_id if use_existing else None,
-                names["members"],
-            )
-            boosts_cid = await ensure_voice(
-                self.panel_state.stats_boosts_channel_id if use_existing else None,
-                names["boosts"],
-            )
-
-            self.panel_state.stats_guild_id = guild.id
-            self.panel_state.stats_category_id = category.id
-            self.panel_state.stats_status_channel_id = status_cid
-            self.panel_state.stats_players_channel_id = players_cid
-            self.panel_state.stats_members_channel_id = members_cid
-            self.panel_state.stats_boosts_channel_id = boosts_cid
-            save_state(self.cfg.state_file, self.panel_state)
-
-            await interaction.followup.send(
-                "✅ Kategorie **📊 SERVER · STATS** wurde ganz oben eingerichtet und aktualisiert sich automatisch:\n"
-                f"• `{names['status']}`\n"
-                f"• `{names['players']}`\n"
-                f"• `{names['members']}`\n"
-                f"• `{names['boosts']}`",
-                ephemeral=True,
-            )
+            ok, message = await self.ensure_stats_channels(guild)
+            await interaction.followup.send(message, ephemeral=True)
 
         @self.tree.command(
             name="stats-remove",
@@ -534,6 +426,7 @@ class OnyxRadarBot(commands.Bot):
             self.panel_state.stats_players_channel_id = None
             self.panel_state.stats_members_channel_id = None
             self.panel_state.stats_boosts_channel_id = None
+            self.panel_state.stats_disabled = True
             save_state(self.cfg.state_file, self.panel_state)
 
             guild = interaction.guild
@@ -552,6 +445,121 @@ class OnyxRadarBot(commands.Bot):
                 "🗑️ Kategorie **📊 SERVER · STATS** und alle zugehörigen Zähler-Kanäle wurden entfernt.",
                 ephemeral=True,
             )
+
+    async def ensure_stats_channels(self, guild: discord.Guild) -> tuple[bool, str]:
+        """Erstellt oder aktualisiert die Kategorie 📊 SERVER · STATS samt 4 gesperrten Voice-Kanälen."""
+        if not guild.me.guild_permissions.manage_channels:
+            return (
+                False,
+                "❌ Mir fehlt die Berechtigung **Kanäle verwalten** (`Manage Channels`), um die Stats-Kategorie ganz oben anzulegen.",
+            )
+
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(
+                view_channel=True, connect=False
+            ),
+            guild.me: discord.PermissionOverwrite(
+                view_channel=True, connect=True, manage_channels=True
+            ),
+        }
+
+        category: Optional[discord.CategoryChannel] = None
+        if (
+            self.panel_state.stats_guild_id == guild.id
+            and self.panel_state.stats_category_id
+        ):
+            existing_cat = guild.get_channel(self.panel_state.stats_category_id)
+            if isinstance(existing_cat, discord.CategoryChannel):
+                category = existing_cat
+
+        if category is None:
+            named_cat = discord.utils.get(guild.categories, name=STATS_CATEGORY_NAME)
+            if isinstance(named_cat, discord.CategoryChannel):
+                category = named_cat
+
+        if category is None:
+            category = await guild.create_category(
+                name=STATS_CATEGORY_NAME,
+                overwrites=overwrites,
+                position=0,
+                reason="51st | Onyx Radar: SERVER · STATS eingerichtet",
+            )
+        if category.position != 0:
+            try:
+                await category.edit(
+                    position=0,
+                    overwrites=overwrites,
+                    reason="51st | Onyx Radar: Kategorie nach ganz oben setzen",
+                )
+            except discord.HTTPException:
+                pass
+
+        status = await self.query_status()
+        await self.apply_presence(status)
+        members, boosts, tier = await self._get_guild_counts(guild.id, force=True)
+        names = format_stats_channel_names(status, members, boosts, tier)
+
+        async def ensure_voice(existing_id: Optional[int], desired_name: str) -> int:
+            ch = guild.get_channel(existing_id) if existing_id else None
+            if isinstance(ch, discord.VoiceChannel):
+                if ch.category_id != category.id or ch.name != desired_name:
+                    try:
+                        await ch.edit(
+                            name=desired_name,
+                            category=category,
+                            overwrites=overwrites,
+                            reason="51st | Onyx Radar: SERVER · STATS aktualisieren",
+                        )
+                        self._channel_last_name[ch.id] = desired_name
+                        self._channel_rename_ts[ch.id] = time.monotonic()
+                    except discord.HTTPException:
+                        pass
+                return ch.id
+            created = await guild.create_voice_channel(
+                name=desired_name,
+                category=category,
+                overwrites=overwrites,
+                reason="51st | Onyx Radar: SERVER · STATS Kanal",
+            )
+            self._channel_last_name[created.id] = desired_name
+            self._channel_rename_ts[created.id] = time.monotonic()
+            return created.id
+
+        use_existing = self.panel_state.stats_guild_id == guild.id
+        status_cid = await ensure_voice(
+            self.panel_state.stats_status_channel_id if use_existing else None,
+            names["status"],
+        )
+        players_cid = await ensure_voice(
+            self.panel_state.stats_players_channel_id if use_existing else None,
+            names["players"],
+        )
+        members_cid = await ensure_voice(
+            self.panel_state.stats_members_channel_id if use_existing else None,
+            names["members"],
+        )
+        boosts_cid = await ensure_voice(
+            self.panel_state.stats_boosts_channel_id if use_existing else None,
+            names["boosts"],
+        )
+
+        self.panel_state.stats_guild_id = guild.id
+        self.panel_state.stats_category_id = category.id
+        self.panel_state.stats_status_channel_id = status_cid
+        self.panel_state.stats_players_channel_id = players_cid
+        self.panel_state.stats_members_channel_id = members_cid
+        self.panel_state.stats_boosts_channel_id = boosts_cid
+        self.panel_state.stats_disabled = False
+        save_state(self.cfg.state_file, self.panel_state)
+
+        return (
+            True,
+            "✅ Kategorie **📊 SERVER · STATS** wurde ganz oben eingerichtet und aktualisiert sich automatisch:\n"
+            f"• `{names['status']}`\n"
+            f"• `{names['players']}`\n"
+            f"• `{names['members']}`\n"
+            f"• `{names['boosts']}`",
+        )
 
     @tasks.loop(seconds=60)
     async def status_loop(self) -> None:
@@ -578,6 +586,39 @@ class OnyxRadarBot(commands.Bot):
             self.user.id if self.user else "?",
             len(self.guilds),
         )
+        if (
+            self.panel_state.stats_guild_id is None
+            and not self.panel_state.stats_disabled
+            and self.guilds
+        ):
+            target_guild = (
+                self.get_guild(self.cfg.guild_id)
+                if self.cfg.guild_id
+                else None
+            ) or self.guilds[0]
+            try:
+                ok, detail = await self.ensure_stats_channels(target_guild)
+                if ok:
+                    logger.info(
+                        "SERVER · STATS automatisch erstellt für %s (Kategorie: %s, Kanäle: %s/%s/%s/%s).",
+                        target_guild.name,
+                        self.panel_state.stats_category_id,
+                        self.panel_state.stats_status_channel_id,
+                        self.panel_state.stats_players_channel_id,
+                        self.panel_state.stats_members_channel_id,
+                        self.panel_state.stats_boosts_channel_id,
+                    )
+                else:
+                    logger.warning(
+                        "SERVER · STATS Auto-Setup für %s fehlgeschlagen: %s",
+                        target_guild.name,
+                        detail,
+                    )
+            except Exception as exc:
+                logger.warning(
+                    "SERVER · STATS Auto-Setup fehlgeschlagen: %s", exc
+                )
+
         if not self.status_loop.is_running():
             self.status_loop.start()
 

@@ -42,6 +42,7 @@ class StatusPanelState:
     stats_players_channel_id: Optional[int] = None
     stats_members_channel_id: Optional[int] = None
     stats_boosts_channel_id: Optional[int] = None
+    stats_disabled: bool = False
 
 
 def load_state(path: Path) -> StatusPanelState:
@@ -59,6 +60,7 @@ def load_state(path: Path) -> StatusPanelState:
             stats_players_channel_id=_opt_int(raw.get("stats_players_channel_id")),
             stats_members_channel_id=_opt_int(raw.get("stats_members_channel_id")),
             stats_boosts_channel_id=_opt_int(raw.get("stats_boosts_channel_id")),
+            stats_disabled=bool(raw.get("stats_disabled", False)),
         )
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         return StatusPanelState()
@@ -77,6 +79,7 @@ def save_state(path: Path, state: StatusPanelState) -> None:
         "stats_players_channel_id": state.stats_players_channel_id,
         "stats_members_channel_id": state.stats_members_channel_id,
         "stats_boosts_channel_id": state.stats_boosts_channel_id,
+        "stats_disabled": state.stats_disabled,
     }
     tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     os.replace(tmp_path, path)

@@ -238,6 +238,7 @@ class TestEmbedAndState(unittest.TestCase):
                     stats_players_channel_id=444,
                     stats_members_channel_id=555,
                     stats_boosts_channel_id=666,
+                    stats_disabled=True,
                 ),
             )
             loaded = load_state(state_path)
@@ -249,6 +250,7 @@ class TestEmbedAndState(unittest.TestCase):
             self.assertEqual(loaded.stats_players_channel_id, 444)
             self.assertEqual(loaded.stats_members_channel_id, 555)
             self.assertEqual(loaded.stats_boosts_channel_id, 666)
+            self.assertTrue(loaded.stats_disabled)
 
             # Abwärtskompatibilität für alte 2-Feld state.json
             state_path.write_text('{"channel_id": 10, "message_id": 20}', encoding="utf-8")
@@ -256,6 +258,7 @@ class TestEmbedAndState(unittest.TestCase):
             self.assertEqual(legacy.channel_id, 10)
             self.assertEqual(legacy.message_id, 20)
             self.assertIsNone(legacy.stats_guild_id)
+            self.assertFalse(legacy.stats_disabled)
         finally:
             if state_path.exists():
                 state_path.unlink()
